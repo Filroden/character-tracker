@@ -3,6 +3,7 @@
  */
 
 import { StateManager } from "../data/StateManager.js";
+import { translateDetail } from "./changeLabels.js";
 
 const EXPORT_CONFIG = {
     EXTENSION: ".txt",
@@ -27,7 +28,9 @@ export function exportPlayerLogs(userId, playerName) {
 }
 
 /**
- * Formats the raw log objects into a readable plain-text structure.
+ * Formats the raw log objects into a readable plain-text structure. Changes use the same labels as
+ * the log window, each followed by its raw key in brackets, so an export stays readable while still
+ * naming the exact data that changed. Action names are left in English, as they are stored.
  * @param {Array<object>} logs - The array of log entries.
  * @param {string} playerName - The name of the player.
  * @returns {string} - The fully compiled text document.
@@ -40,7 +43,7 @@ function formatLogsForExport(logs, playerName) {
     const formattedEntries = logs.map((log) => {
         const time = new Date(log.timestamp).toLocaleString();
         const marker = log.recordedWithoutGM ? ` (${game.i18n.localize("character-tracker.ui.recordedWithoutGM")})` : "";
-        return `[${time}] ${log.actorName}\nAction: ${log.action}${marker}\nDetails: ${log.detail}\n`;
+        return `[${time}] ${log.actorName}\nAction: ${log.action}${marker}\nDetails: ${translateDetail(log)}\n`;
     });
 
     return content + formattedEntries.join("\n");

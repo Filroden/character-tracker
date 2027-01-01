@@ -13,14 +13,20 @@ import { CHANGE_KEYS, CHANGE_SEPARATOR, formatChange } from "../utils/logFormatt
 const EMPTY_VALUE = "—";
 
 /**
+ * How many levels of nested data are written out when a changed value is an object. Anything deeper is
+ * summarised as "[Object]", which keeps large structures (such as a weapon's usages) from bloating the log.
+ */
+const MAX_OBJECT_DEPTH = 2;
+
+/**
  * The top-level fields whose changes are logged on each document type (as well as `name`, which is
  * handled separately). A key is tracked if it is one of these fields or sits inside one of them,
  * so "duration" covers "duration.rounds" and "system" covers every system data path.
  *
  * Active effects also track their own core fields, because those hold what matters about an effect:
- * whether it is on, what it modifies and how long it lasts. In Foundry v13 the modifiers are the
- * top-level `changes` array; in v14 they can sit in the effect's type data (`system.changes`), which
- * the "system" entry already covers. Both are listed so either layout is logged.
+ * whether it is on, what it modifies and how long it lasts. The modifiers usually sit in the effect's
+ * type data (`system.changes`), which the "system" entry already covers. The top-level `changes` array
+ * is listed as well, so an update that still uses that older layout is also logged.
  *
  * Deliberately not tracked: `description` (rich HTML that would bloat the log and is not a mechanical
  * change), and cosmetic or ordering fields such as `img`, `tint`, `sort` and `showIcon`.
@@ -447,7 +453,7 @@ function buildValueChange(key, previousValue, newValue) {
 }
 
 /**
- * Joins change records into the stored `detail` string used by the export and older views.
+ * Joins change records into the stored `detail` string, with raw keys (see changeLabels.js for display).
  * @param {Array<object>} changes - The change records.
  * @returns {string} - The formatted detail text.
  */
@@ -457,61 +463,101 @@ function formatChangeList(changes) {
 
 /**
  * Formats a raw database value into a safe, readable string for the UI.
+ * An update can hold one of Foundry's update operators in place of a value. A deletion shows as empty,
+ * because the field is gone afterwards. Any other operator is unwrapped to the value it carries, which
+ * is not visible among its own fields and would otherwise be logged as "{}".
  * @param {*} value - The raw value from the database delta.
+ * @param {number} [depth] - How many more levels of nested objects to write out.
  * @returns {string|number|boolean} - The formatted display value.
  */
-function formatDisplayValue(value) {
+function formatDisplayValue(value, depth = MAX_OBJECT_DEPTH) {
+    const { DataFieldOperator, ForcedDeletion } = foundry.data.operators;
+    if (value instanceof ForcedDeletion) return EMPTY_VALUE;
+    if (value instanceof DataFieldOperator) return formatDisplayValue(DataFieldOperator.get(value), depth);
+
     if (value === undefined) return EMPTY_VALUE;
     if (value === "") return '""';
     if (value === null) return "null";
 
     // Natively intercept arrays and flatten their contents
-    if (Array.isArray(value)) return `[${value.map(formatArrayElement).join(", ")}]`;
+    if (Array.isArray(value)) return `[${value.map((element) => formatArrayElement(element, depth)).join(", ")}]`;
 
-    // Natively intercept empty objects used to clear data states
-    if (typeof value === "object" && Object.keys(value).length === 0) return "{}";
-
-    if (typeof value === "object") return "[Object]";
+    if (typeof value === "object") return formatObject(value, depth);
 
     return value;
 }
 
 /**
+ * Formats an object as its field names and values, so the log shows what it held. Systems store many
+ * details this way (such as RMU's talent modifiers), and they cannot be recovered later if only
+ * "[Object]" is recorded. Fields without a value are left out, and an object with no fields is shown
+ * as "{}".
+ * @param {object} value - The object.
+ * @param {number} depth - How many levels of nested objects to write out, including this one.
+ * @returns {string} - For example "{type: stride, bonus: 5}".
+ */
+function formatObject(value, depth) {
+    const fields = Object.entries(value);
+    if (fields.length > 0 && depth === 0) return "[Object]";
+
+    const parts = fields.filter(([, field]) => hasValue(field)).map(([name, field]) => `${name}: ${formatDisplayValue(field, depth - 1)}`);
+    return `{${parts.join(", ")}}`;
+}
+
+/**
+ * Checks whether an object's field holds anything worth showing. Zero and false count as values.
+ * @param {*} field - The field's value.
+ * @returns {boolean}
+ */
+function hasValue(field) {
+    return field !== undefined && field !== null && field !== "";
+}
+
+/**
  * Formats one element of an array value. Plain values are shown as they are. Objects that look like
- * active effect modifiers (they have a `key`) are shown as "key MODE value", because listing them as
- * "[object Object]" would hide what actually changed. Any other object is summarised.
+ * active effect modifiers (they have a `key`) are shown as "key type value", and objects that look like
+ * named modifiers (such as PF2e's custom modifiers) as "label +value (type)", because listing them as
+ * "[object Object]" would hide what actually changed. Any other object is shown as its field names and values.
  * @param {*} element - One array element.
+ * @param {number} depth - How many levels of nested objects to write out.
  * @returns {string|number|boolean} - The formatted element.
  */
-function formatArrayElement(element) {
+function formatArrayElement(element, depth) {
     if (element === null || typeof element !== "object") return element;
     if ("key" in element) return formatEffectModifier(element);
-    return "[Object]";
+    if (isNamedModifier(element)) return formatNamedModifier(element);
+    return formatDisplayValue(element, depth);
 }
 
 /**
- * Formats an active effect modifier.
- * Foundry v14 names the modification with a string `type` (such as "add"). Foundry v13 uses a numeric
- * `mode`, which is turned back into its CONST.ACTIVE_EFFECT_MODES name (such as "ADD"). The constant
- * is only read for v13-style data, so v14 never touches it.
- * @param {object} modifier - The modifier ({ key, value, and type or mode }).
- * @returns {string} - For example "system.stats.St.temp ADD 5".
+ * Checks whether an object is a named numeric modifier. PF2e stores a statistic's custom modifiers as
+ * an array of these, each with a `label`, a numeric `modifier` and a bonus `type`. Both the label and
+ * the number are required, so unrelated objects that merely have a label are shown field by field instead.
+ * @param {object} element - The array element.
+ * @returns {boolean} - True if the object can be shown by formatNamedModifier.
+ */
+function isNamedModifier(element) {
+    return typeof element.label === "string" && typeof element.modifier === "number";
+}
+
+/**
+ * Formats a named numeric modifier, always showing its sign so bonuses and penalties are easy to tell apart.
+ * @param {object} modifier - The modifier ({ label, modifier, and optionally type }).
+ * @returns {string} - For example "Lucky charm +2 (circumstance)".
+ */
+function formatNamedModifier(modifier) {
+    const sign = modifier.modifier >= 0 ? "+" : "";
+    const summary = `${modifier.label} ${sign}${modifier.modifier}`;
+    return modifier.type ? `${summary} (${modifier.type})` : summary;
+}
+
+/**
+ * Formats an active effect modifier. Its `type` names the modification (such as "add").
+ * @param {object} modifier - The modifier ({ key, type, value }).
+ * @returns {string} - For example "system.stats.St.temp add 5".
  */
 function formatEffectModifier(modifier) {
-    const operation = modifier.type ?? findModeName(modifier.mode);
-    return [modifier.key, operation, modifier.value].filter((part) => part !== undefined && part !== "").join(" ");
-}
-
-/**
- * Looks up the name of a v13 numeric effect mode.
- * @param {number|undefined} mode - The numeric mode.
- * @returns {string|number|undefined} - The mode's name, or the raw mode if it has no name.
- */
-function findModeName(mode) {
-    if (mode === undefined) return undefined;
-
-    const modes = CONST.ACTIVE_EFFECT_MODES ?? {};
-    return Object.keys(modes).find((name) => modes[name] === mode) ?? mode;
+    return [modifier.key, modifier.type, modifier.value].filter((part) => part !== undefined && part !== "").join(" ");
 }
 
 /**

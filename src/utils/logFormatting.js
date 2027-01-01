@@ -9,9 +9,9 @@
  *   captured, omit it and are shown in the original "key ➔ new" shape.
  * - `to` is omitted for summary-only records (such as token settings) that have no single value.
  *
- * Both the document watchers (which build the stored, exported `detail` string) and the audit
- * log window (which rebuilds the text with translated keys) use the same formatter, so the two
- * never drift apart.
+ * Both the document watchers (which build the stored `detail` string) and changeLabels.js (which
+ * rebuilds the text with translated labels for the audit log window and exports) use the same
+ * formatter, so the two never drift apart.
  */
 
 export const CHANGE_SEPARATOR = " | ";

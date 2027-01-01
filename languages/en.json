@@ -58,6 +58,18 @@
     "character-tracker.action.effectModified": "Active effect modified",
     "character-tracker.action.effectRemoved": "Active effect removed",
 
+    "character-tracker.system.carryType": "Carry type",
+    "character-tracker.system.cultureRanks": "Culture ranks",
+    "character-tracker.system.favorite": "Favorite",
+    "character-tracker.system.levelUpRanks": "Level-up ranks",
+    "character-tracker.system.levelUpTiers": "Level-up tiers",
+    "character-tracker.system.rankHistory": "Rank history",
+    "character-tracker.system.ranksBeforeEdit": "Ranks before editing",
+    "character-tracker.system.tier": "Tier",
+    "character-tracker.system.weightUnit": "Weight unit",
+    "character-tracker.system.namedField": "{name}: {field}",
+    "character-tracker.system.spellSlots": "Spell slots",
+
     "character-tracker.settings.logStore.name": "Character Tracker Log Store",
     "character-tracker.settings.logStore.hint": "Hidden database storage for character audit logs.",
 

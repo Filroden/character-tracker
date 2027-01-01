@@ -5,8 +5,8 @@
 import { StateManager } from "../data/StateManager.js";
 import { exportPlayerLogs } from "../utils/exportHelpers.js";
 import { ACCENTS, MODULE_ID, SETTING_KEYS, getAccent } from "../config/settings.js";
-import { SystemMapper } from "../systems/SystemMapper.js";
-import { CHANGE_SEPARATOR, VALUE_ARROW, defaultChangeLabel, formatChange } from "../utils/logFormatting.js";
+import { DATA_MODIFIED_ACTION, labelForKey, partsFromLegacyDetail, translateDetail } from "../utils/changeLabels.js";
+import { CHANGE_SEPARATOR, VALUE_ARROW, formatChange } from "../utils/logFormatting.js";
 import { REVERSION_KINDS, findReversions } from "../utils/revertDetection.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -349,6 +349,7 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
      * For core data changes it also attaches `detailParts` (one { name, text, reverted } entry per
      * changed key), which the categorical view uses to file each change under its own stat, and
      * which the chronological view uses to fade the individual changes that were later undone.
+     * Item and effect changes keep a single detail line, rebuilt with translated labels.
      * Every entry also carries its reversal state (`isReverted`) and the summary lines that belong
      * at its point in time (`revertSummaries`, see findReversions).
      * @param {object} log - The stored log entry.
@@ -360,16 +361,15 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
             ...log,
             actionLabel: AuditLogApp.#labelForAction(log.action),
             isReverted: reversions.revertedLogs.has(log),
+            detail: translateDetail(log),
             revertSummaries: (reversions.summaries.get(log) ?? []).map((summary) => AuditLogApp.#formatSummary(summary)),
         };
 
-        if (displayLog.action !== "Data Modified") return displayLog;
+        if (displayLog.action !== DATA_MODIFIED_ACTION) return displayLog;
 
         // Entries recorded before structured changes existed only carry the joined detail string
         const revertedKeys = reversions.revertedKeys.get(log) ?? new Set();
-        displayLog.detailParts = Array.isArray(log.changes) ? AuditLogApp.#partsFromChanges(log.changes, revertedKeys) : AuditLogApp.#partsFromLegacyDetail(log.detail);
-
-        displayLog.detail = displayLog.detailParts.map((part) => part.text).join(CHANGE_SEPARATOR);
+        displayLog.detailParts = Array.isArray(log.changes) ? AuditLogApp.#partsFromChanges(log.changes, revertedKeys) : partsFromLegacyDetail(log.detail);
 
         // Only an entry that is partly reverted needs its parts styled one by one
         displayLog.hasRevertedParts = !displayLog.isReverted && displayLog.detailParts.some((part) => part.reverted);
@@ -385,7 +385,7 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
      */
     static #partsFromChanges(changes, revertedKeys) {
         return changes.map((change) => {
-            const label = AuditLogApp.#labelForKey(change.key);
+            const label = labelForKey(change.key);
             return {
                 name: label,
                 text: formatChange(change, label),
@@ -421,16 +421,6 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * Returns the display label for a change key: the translated label for system keys, otherwise the
-     * fixed label for special keys (such as "Name").
-     * @param {string} key - The flattened key.
-     * @returns {string}
-     */
-    static #labelForKey(key) {
-        return key.startsWith("system.") ? AuditLogApp.#translateKey(key) : defaultChangeLabel({ key });
-    }
-
-    /**
      * Turns a reversal summary into a display entry. Summary entries carry `isRevertSummary` for the
      * template, plus the bucket and group they belong to in the categorical view, so they are filed
      * beside the entries they replace.
@@ -450,7 +440,7 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
         if (summary.kind === REVERSION_KINDS.ENTITY) return { ...base, ...AuditLogApp.#describeEntitySummary(summary.closingLog, duration) };
 
-        const label = AuditLogApp.#labelForKey(summary.key);
+        const label = labelForKey(summary.key);
         return {
             ...base,
             bucket: "core",
@@ -489,36 +479,6 @@ export class AuditLogApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (unit) return game.i18n.format(unit.key, { count: Math.round(ms / unit.size) });
 
         return game.i18n.format("character-tracker.ui.durationSeconds", { count: Math.max(1, Math.round(ms / MS_PER_SECOND)) });
-    }
-
-    /**
-     * Builds display parts by parsing a legacy "key ➔ value | key ➔ value" detail string.
-     * @param {string} detail - The stored detail string.
-     * @returns {Array<{name: string, text: string, label: string, value: string}>}
-     */
-    static #partsFromLegacyDetail(detail) {
-        return detail.split(CHANGE_SEPARATOR).map((part) => {
-            const [rawKey, val] = part.split(VALUE_ARROW);
-
-            // Parts without an arrow (such as "Token Settings Modified") are their own label
-            if (val === undefined) return { name: part, text: part, label: part, value: "" };
-
-            const label = AuditLogApp.#translateKey(rawKey);
-            return { name: label, text: `${label}${VALUE_ARROW}${val}`, label, value: `${VALUE_ARROW.trimStart()}${val}` };
-        });
-    }
-
-    /**
-     * Translates a raw system key, appending the raw key in brackets only if a translation was
-     * successfully found. Non-system keys are returned unchanged.
-     * @param {string} rawKey - The flattened key.
-     * @returns {string}
-     */
-    static #translateKey(rawKey) {
-        if (!rawKey.startsWith("system.")) return rawKey;
-
-        const translatedKey = SystemMapper.translate(rawKey);
-        return translatedKey === rawKey ? rawKey : `${translatedKey} (${rawKey})`;
     }
 
     /**

@@ -1,7 +1,7 @@
 # Character Tracker
 
-![Latest Version](https://img.shields.io/badge/Version-1.2.0-blue)
-![Foundry Version](https://img.shields.io/badge/Foundry_VTT-v13_%7C_v14-orange)
+![Latest Version](https://img.shields.io/badge/Version-1.3.0-blue)
+![Foundry Version](https://img.shields.io/badge/Foundry_VTT-v14-orange)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 ![System Agnostic](https://img.shields.io/badge/System-Agnostic-green)
 ![RTL Support](https://img.shields.io/badge/RTL-Supported-green)
@@ -35,7 +35,7 @@ The module tracks:
 4. **Switching the view**: Use `Timeline` and `By category` in the bar above the log. The timeline lists every change, newest first (ideal for seeing what was changing at the same time). The categorical view groups changes by type (core data, items and active effects), and then by the specific stat, item or effect, so you can follow the history of one thing. A stat, item or effect with a single change shows that change directly.
 5. **Reverted changes**: When a player makes a change and later undoes it themselves (such as adding an effect and then removing it), the pair is folded into one dashed line. Turn on `Expand reverted changes` to see every original entry, faded and marked `Reverted`. Nothing is ever removed from the log or from exports.
 6. **Spotting changes made with no GM online**: Entries recorded while no GM was logged in carry a `No GM` mark beside the action. Hover over the mark for an explanation. The mark also appears in exported logs.
-7. **Saving, refreshing and clearing**: The buttons at the end of the bar above the log refresh the window, export the player's log to a text file, and clear the player's log. `Clear all logs…` at the foot of the player list deletes every player's log. Both clear buttons ask you to confirm first, and the confirming button names exactly what will be deleted.
+7. **Saving, refreshing and clearing**: The buttons at the end of the bar above the log refresh the window, export the player's log to a text file (with the same labels as the window), and clear the player's log. `Clear all logs…` at the foot of the player list deletes every player's log. Both clear buttons ask you to confirm first, and the confirming button names exactly what will be deleted.
 8. **Appearance**: The palette button beside `Players` chooses the window's accent colour (gold or blue). Each user's choice is saved for them alone. Light or dark follows Foundry's own interface theme.
 
 ### Settings
@@ -71,7 +71,13 @@ Recording with no GM online is controlled by the `Record Changes When No GM Is O
 
 Whilst the module works with any system, system-specific dictionaries can be added to convert standard dot-notation database keys (e.g., `system.health.hp.value`) into more easily readable text (e.g., `Hit Points`). If the game system provides its own localisation files, the tracker maps to these keys, making sure it can translate into any language supported by the system.
 
-An example dictionary is included for the Rolemaster Unified (RMU) system.
+Dictionaries are included for these systems:
+
+- Dungeons & Dragons Fifth Edition (`dnd5e`), versions 5.3 and 6.x
+- Pathfinder Second Edition (`pf2e`), version 8.x
+- Rolemaster Unified (`rmu`)
+
+The dictionaries label changes to characters, items and active effects. The original key is always shown in brackets after the label. A key that a dictionary does not cover is shown as it is stored.
 
 ## Licences
 
