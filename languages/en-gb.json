@@ -1,5 +1,6 @@
 {
     "character-tracker.ui.appearanceTooltip": "Choose the window's accent colour.",
     "character-tracker.ui.accentColor": "Accent colour",
+    "character-tracker.system.favorite": "Favourite",
     "character-tracker.settings.accent.name": "Accent Colour"
 }
